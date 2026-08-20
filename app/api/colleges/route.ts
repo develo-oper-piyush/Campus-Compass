@@ -9,9 +9,9 @@ import {
   lte,
   or,
   ilike,
-  lt,
   inArray,
   sql,
+  count,
   type SQL,
 } from "drizzle-orm";
 
@@ -20,8 +20,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
 
-  const cursor = searchParams.get("cursor");
+  const page = Math.max(Number(searchParams.get("page")) || 1, 1);
   const limit = Math.min(Number(searchParams.get("limit")) || 12, 50);
+  const offset = (page - 1) * limit;
+
   const search = searchParams.get("search");
   const states = searchParams.getAll("state");
   const types = searchParams.getAll("type");
@@ -66,56 +68,83 @@ export async function GET(request: NextRequest) {
     conditions.push(gte(colleges.ratingAvg, minRating));
   }
 
-  // Cursor-based pagination (sort by createdAt desc, then id)
-  if (cursor) {
-    conditions.push(lt(colleges.createdAt, new Date(cursor)));
-  }
+  const where = and(...conditions);
 
   if (!isDbConfigured()) {
+    // Filter FALLBACK_COLLEGES according to criteria if needed, or paginate slice
+    let filtered = FALLBACK_COLLEGES;
+    if (search) {
+      const q = search.toLowerCase();
+      filtered = filtered.filter(
+        (c) => c.name.toLowerCase().includes(q) || c.city.toLowerCase().includes(q)
+      );
+    }
+    if (states.length > 0) {
+      filtered = filtered.filter((c) => states.includes(c.state));
+    }
+    if (types.length > 0) {
+      filtered = filtered.filter((c) => types.includes(c.type));
+    }
+
+    const total = filtered.length;
+    const paginated = filtered.slice(offset, offset + limit);
+    const totalPages = Math.ceil(total / limit);
+
     return NextResponse.json({
-      colleges: FALLBACK_COLLEGES,
-      nextCursor: null,
-      total: FALLBACK_COLLEGES.length,
+      colleges: paginated,
+      total,
+      page,
+      totalPages,
+      hasMore: page < totalPages,
     });
   }
 
   try {
-    const results = await db
-      .select({
-        id: colleges.id,
-        slug: colleges.slug,
-        name: colleges.name,
-        city: colleges.city,
-        state: colleges.state,
-        type: colleges.type,
-        logoUrl: colleges.logoUrl,
-        feesMin: colleges.feesMin,
-        feesMax: colleges.feesMax,
-        ratingAvg: colleges.ratingAvg,
-        ratingCount: colleges.ratingCount,
-        createdAt: colleges.createdAt,
-      })
-      .from(colleges)
-      .where(and(...conditions))
-      .orderBy(sql`${colleges.createdAt} DESC`)
-      .limit(limit + 1);
+    const [data, [totalResult]] = await Promise.all([
+      db
+        .select({
+          id: colleges.id,
+          slug: colleges.slug,
+          name: colleges.name,
+          city: colleges.city,
+          state: colleges.state,
+          type: colleges.type,
+          logoUrl: colleges.logoUrl,
+          feesMin: colleges.feesMin,
+          feesMax: colleges.feesMax,
+          ratingAvg: colleges.ratingAvg,
+          ratingCount: colleges.ratingCount,
+          createdAt: colleges.createdAt,
+        })
+        .from(colleges)
+        .where(where)
+        .orderBy(sql`${colleges.createdAt} DESC`, sql`${colleges.id} ASC`)
+        .limit(limit)
+        .offset(offset),
+      db.select({ count: count() }).from(colleges).where(where),
+    ]);
 
-    const hasMore = results.length > limit;
-    const data = hasMore ? results.slice(0, limit) : results;
-    const nextCursor = hasMore
-      ? data[data.length - 1].createdAt.toISOString()
-      : null;
+    const total = totalResult.count;
+    const totalPages = Math.ceil(total / limit);
 
     return NextResponse.json({
       colleges: data,
-      nextCursor,
-      total: data.length,
+      total,
+      page,
+      totalPages,
+      hasMore: page < totalPages,
     });
   } catch {
+    const total = FALLBACK_COLLEGES.length;
+    const paginated = FALLBACK_COLLEGES.slice(offset, offset + limit);
+    const totalPages = Math.ceil(total / limit);
+
     return NextResponse.json({
-      colleges: FALLBACK_COLLEGES,
-      nextCursor: null,
-      total: FALLBACK_COLLEGES.length,
+      colleges: paginated,
+      total,
+      page,
+      totalPages,
+      hasMore: page < totalPages,
     });
   }
 }

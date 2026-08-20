@@ -1,29 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CollegeCard, { type CollegeCardData } from "@/components/CollegeCard";
-import SkeletonCard from "@/components/SkeletonCard";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { gsap, ScrollTrigger } from "@/lib/gsap-config";
+import CollegePagination from "@/components/CollegePagination";
+import { gsap } from "@/lib/gsap-config";
 import { useGSAP } from "@gsap/react";
 
-interface CollegeListInfiniteScrollProps {
+interface CollegeListProps {
   initialColleges: CollegeCardData[];
-  initialCursor: string | null;
-  searchParams: Record<string, string | string[]>;
+  currentPage: number;
+  totalPages: number;
+  totalCount: number;
+  limit: number;
 }
 
 export default function CollegeListInfiniteScroll({
   initialColleges,
-  initialCursor,
-  searchParams,
-}: CollegeListInfiniteScrollProps) {
+  currentPage,
+  totalPages,
+  totalCount,
+  limit,
+}: CollegeListProps) {
   const [colleges, setColleges] = useState(initialColleges);
-  const [cursor, setCursor] = useState(initialCursor);
-  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   useGSAP(() => {
     if (!containerRef.current) return;
@@ -45,63 +44,13 @@ export default function CollegeListInfiniteScroll({
         },
       }
     );
-  }, { dependencies: [colleges], scope: containerRef });
+  }, { dependencies: [colleges, currentPage], scope: containerRef });
 
-  // Reset when filters change
   useEffect(() => {
     setColleges(initialColleges);
-    setCursor(initialCursor);
-  }, [initialColleges, initialCursor]);
+  }, [initialColleges]);
 
-  const loadMore = useCallback(async () => {
-    if (loading || !cursor) return;
-    setLoading(true);
-
-    try {
-      const params = new URLSearchParams();
-      params.set("cursor", cursor);
-      params.set("limit", "12");
-
-      Object.entries(searchParams).forEach(([key, value]) => {
-        if (key === "cursor") return;
-        if (Array.isArray(value)) {
-          value.forEach((v) => params.append(key, v));
-        } else if (value) {
-          params.set(key, value);
-        }
-      });
-
-      const res = await fetch(`/api/colleges?${params.toString()}`);
-      const data = await res.json();
-
-      setColleges((prev) => [...prev, ...data.colleges]);
-      setCursor(data.nextCursor);
-    } catch (error) {
-      console.error("Failed to load more colleges:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [cursor, loading, searchParams]);
-
-  // IntersectionObserver for infinite scroll
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && cursor && !loading) {
-          loadMore();
-        }
-      },
-      { rootMargin: "200px" }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [cursor, loading, loadMore]);
-
-  if (colleges.length === 0 && !loading) {
+  if (colleges.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <div className="mb-4 text-6xl">🎓</div>
@@ -121,35 +70,14 @@ export default function CollegeListInfiniteScroll({
         {colleges.map((college) => (
           <CollegeCard key={college.id} college={college} />
         ))}
-        {loading &&
-          Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonCard key={`skeleton-${i}`} />
-          ))}
       </div>
 
-      {/* Sentinel for IntersectionObserver */}
-      {cursor && <div ref={sentinelRef} className="h-4" />}
-
-      {/* Load More fallback button */}
-      {cursor && !loading && (
-        <div className="mt-6 flex justify-center">
-          <Button variant="outline" onClick={loadMore}>
-            Load More Colleges
-          </Button>
-        </div>
-      )}
-
-      {loading && (
-        <div className="mt-4 flex justify-center">
-          <Loader2 className="h-5 w-5 animate-spin text-primary" />
-        </div>
-      )}
-
-      {!cursor && colleges.length > 0 && (
-        <p className="mt-8 text-center text-sm text-muted-foreground">
-          You&apos;ve seen all {colleges.length} colleges
-        </p>
-      )}
+      <CollegePagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        limit={limit}
+      />
     </div>
   );
 }

@@ -70,7 +70,8 @@ export default function FilterSidebar({ totalCount }: FilterSidebarProps) {
         }
       });
 
-      // Reset cursor when filters change
+      // Reset page when filters change
+      params.delete("page");
       params.delete("cursor");
 
       startTransition(() => {

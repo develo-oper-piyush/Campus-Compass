@@ -38,6 +38,10 @@ export default async function CollegesPage({ searchParams }: PageProps) {
   const session = await auth();
   const params = await searchParams;
 
+  const page = Math.max(
+    typeof params.page === "string" ? Number(params.page) || 1 : 1,
+    1
+  );
   const search = typeof params.search === "string" ? params.search : undefined;
   const states = Array.isArray(params.state)
     ? params.state
@@ -92,10 +96,34 @@ export default async function CollegesPage({ searchParams }: PageProps) {
 
   const where = and(...conditions);
   const LIMIT = 12;
+  const offset = (page - 1) * LIMIT;
 
-  let initialColleges = FALLBACK_COLLEGES.map((c) => ({ ...c, createdAt: new Date() }));
+  let initialColleges = FALLBACK_COLLEGES.slice(offset, offset + LIMIT).map((c) => ({
+    ...c,
+    createdAt: new Date(),
+  }));
   let totalCount = FALLBACK_COLLEGES.length;
-  let initialCursor: string | null = null;
+
+  if (!isDbConfigured() && (search || states.length > 0 || types.length > 0)) {
+    let filtered = FALLBACK_COLLEGES;
+    if (search) {
+      const q = search.toLowerCase();
+      filtered = filtered.filter(
+        (c) => c.name.toLowerCase().includes(q) || c.city.toLowerCase().includes(q)
+      );
+    }
+    if (states.length > 0) {
+      filtered = filtered.filter((c) => states.includes(c.state));
+    }
+    if (types.length > 0) {
+      filtered = filtered.filter((c) => types.includes(c.type));
+    }
+    totalCount = filtered.length;
+    initialColleges = filtered.slice(offset, offset + LIMIT).map((c) => ({
+      ...c,
+      createdAt: new Date(),
+    }));
+  }
 
   if (isDbConfigured()) {
     try {
@@ -117,15 +145,14 @@ export default async function CollegesPage({ searchParams }: PageProps) {
           })
           .from(colleges)
           .where(where)
-          .orderBy(sql`${colleges.createdAt} DESC`)
-          .limit(LIMIT + 1),
+          .orderBy(sql`${colleges.createdAt} DESC`, sql`${colleges.id} ASC`)
+          .limit(LIMIT)
+          .offset(offset),
         db.select({ count: count() }).from(colleges).where(where),
       ]);
 
-      if (collegeResults.length > 0) {
-        const hasMore = collegeResults.length > LIMIT;
-        initialColleges = hasMore ? collegeResults.slice(0, LIMIT) : collegeResults;
-        initialCursor = hasMore ? initialColleges[initialColleges.length - 1].createdAt.toISOString() : null;
+      if (collegeResults) {
+        initialColleges = collegeResults;
         totalCount = totalResult.count;
       }
     } catch {
@@ -133,13 +160,7 @@ export default async function CollegesPage({ searchParams }: PageProps) {
     }
   }
 
-  // Flatten searchParams for passing to client
-  const flatParams: Record<string, string | string[]> = {};
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined) {
-      flatParams[key] = value;
-    }
-  });
+  const totalPages = Math.ceil(totalCount / LIMIT);
 
   return (
     <>
@@ -169,8 +190,10 @@ export default async function CollegesPage({ searchParams }: PageProps) {
             <div className="flex-1 min-w-0">
               <CollegeListInfiniteScroll
                 initialColleges={initialColleges}
-                initialCursor={initialCursor}
-                searchParams={flatParams}
+                currentPage={page}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                limit={LIMIT}
               />
             </div>
           </div>
