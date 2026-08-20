@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import SmoothScroll from "@/components/SmoothScroll";
 import { SmoothCursor } from "@/components/ui/smooth-cursor";
+import ElevenLabsWidget from "@/components/ElevenLabsWidget";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -41,6 +42,8 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const elevenLabsAgentId = process.env.NEXT_PUBLIC_ELEVENLABS_AGENT_ID;
+
   return (
     <html
       lang="en"
@@ -52,6 +55,7 @@ export default function RootLayout({
           <TooltipProvider>
             {children}
             <Toaster position="bottom-right" richColors />
+            {elevenLabsAgentId && <ElevenLabsWidget agentId={elevenLabsAgentId} />}
           </TooltipProvider>
         </SmoothScroll>
       </body>

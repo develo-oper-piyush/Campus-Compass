@@ -6,6 +6,7 @@ import CompareTray from "@/components/CompareTray";
 import TextType from "@/components/TextType";
 import RippleGrid from "@/components/RippleGrid";
 import ScrollReveal from "@/components/ScrollReveal";
+import Marquee from "@/components/ui/marquee";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { db, isDbConfigured } from "@/db";
@@ -133,7 +134,7 @@ export default async function LandingPage() {
         </section>
 
         {/* FEATURED COLLEGES */}
-        <section className="py-16 bg-muted/20">
+        <section className="py-16 bg-muted/20 overflow-hidden">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
@@ -149,11 +150,13 @@ export default async function LandingPage() {
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <Marquee speedSeconds={30} pauseOnHover className="py-4">
               {featuredColleges.map((college) => (
-                <CollegeCard key={college.id} college={college} />
+                <div key={college.id} className="w-[340px] sm:w-[380px] shrink-0">
+                  <CollegeCard college={college} />
+                </div>
               ))}
-            </div>
+            </Marquee>
           </div>
         </section>
 
